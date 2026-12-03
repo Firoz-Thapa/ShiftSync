@@ -65,11 +65,26 @@ public sealed class UserService : IUserService
         return created is null ? null : BuildAuthResult(created);
     }
 
+    public const string InvalidCredentialsMessage = "Invalid email or password.";
+
+    // Hash used when there is no real hash to check against (unknown email, or an invited user with no password yet),
+    // so every login attempt costs one PBKDF2 verification and response timing does not reveal whether the account exists.
+    private static readonly Lazy<string> DummyPasswordHash = new(() =>
+        new PasswordHasher<UserRecord>().HashPassword(new UserRecord(), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+
     public async Task<AuthResultDto> LoginAsync(LoginRequest request)
     {
-        var user = await _repository.GetByEmailAsync(request.Email.Trim()) ?? throw new UnauthorizedAccessException("Invalid email or password.");
-        if (user.Status != UserStatuses.Active) throw new UnauthorizedAccessException("This account is not active.");
-        if (_passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed) throw new UnauthorizedAccessException("Invalid email or password.");
+        var user = string.IsNullOrWhiteSpace(request.Email) ? null : await _repository.GetByEmailAsync(request.Email.Trim());
+        var hasRealHash = !string.IsNullOrEmpty(user?.PasswordHash);
+        var passwordMatches = _passwordHasher.VerifyHashedPassword(
+            user ?? new UserRecord(),
+            hasRealHash ? user!.PasswordHash : DummyPasswordHash.Value,
+            request.Password ?? string.Empty) != PasswordVerificationResult.Failed;
+
+        // Unknown email, wrong password and non-active accounts all get the same response,
+        // so the endpoint cannot be used to discover which emails exist or what state they are in.
+        if (user is null || !hasRealHash || !passwordMatches || user.Status != UserStatuses.Active)
+            throw new UnauthorizedAccessException(InvalidCredentialsMessage);
         return BuildAuthResult(user);
     }
 
