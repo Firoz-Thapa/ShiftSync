@@ -2,6 +2,8 @@ import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { APP_CONFIG } from '../constants';
 import { ApiResponse, ApiError } from '../types/api';
 
+const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/accept-invitation'];
+
 class ApiService {
   private api: AxiosInstance;
 
@@ -33,9 +35,14 @@ class ApiService {
     this.api.interceptors.response.use(
       (response: AxiosResponse) => response,
       (error) => {
-        if (error.response?.status === 401) {
+        // A 401 from a public auth endpoint means bad credentials, not an expired session,
+        // so let the caller show the error instead of reloading the page.
+        const isPublicAuthRequest = PUBLIC_AUTH_PATHS.some((path) => error.config?.url?.endsWith(path));
+        if (error.response?.status === 401 && !isPublicAuthRequest) {
           localStorage.removeItem('shiftsync_token');
-          window.location.href = '/login';
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
         }
         
         const apiError: ApiError = {

@@ -447,4 +447,65 @@ public class UserServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.AcceptInvitationAsync(new AcceptInvitationRequest { Token = token, Password = "password123" }));
     }
+
+    [Fact]
+    public async Task LoginAsync_AllFailureCasesReturnTheSameGenericMessage()
+    {
+        var service = CreateService();
+        await service.BootstrapAdminAsync(new RegisterRequest { Email = "admin@example.test", Password = "password123", FirstName = "Ada", LastName = "Admin" });
+        await service.InviteAsync(new InviteUserRequest { Email = "invited@example.test", FirstName = "Ivy", LastName = "Invited" });
+        var deactivated = await service.RegisterAsync(new RegisterRequest { Email = "gone@example.test", Password = "password123", FirstName = "Gus", LastName = "Gone" });
+        await service.UpdateAsync(deactivated.User.Id, new UpdateUserRequest { Status = UserStatuses.Deactivated });
+
+        var attempts = new[]
+        {
+            new LoginRequest { Email = "nobody@example.test", Password = "password123" },   // unknown email
+            new LoginRequest { Email = "admin@example.test", Password = "wrong-password" }, // wrong password
+            new LoginRequest { Email = "invited@example.test", Password = "password123" },  // invited, no password yet
+            new LoginRequest { Email = "invited@example.test", Password = "" },             // invited, empty password
+            new LoginRequest { Email = "gone@example.test", Password = "wrong-password" },  // deactivated, wrong password
+            new LoginRequest { Email = "gone@example.test", Password = "password123" },     // deactivated, correct password
+        };
+
+        foreach (var attempt in attempts)
+        {
+            var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.LoginAsync(attempt));
+            Assert.Equal(UserService.InvalidCredentialsMessage, exception.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Login_DeactivatedAccountGetsSameResponseAsWrongPassword()
+    {
+        var service = CreateService();
+        await service.BootstrapAdminAsync(new RegisterRequest { Email = "admin@example.test", Password = "password123", FirstName = "Ada", LastName = "Admin" });
+        var deactivated = await service.RegisterAsync(new RegisterRequest { Email = "gone@example.test", Password = "password123", FirstName = "Gus", LastName = "Gone" });
+        await service.UpdateAsync(deactivated.User.Id, new UpdateUserRequest { Status = UserStatuses.Deactivated });
+        var controller = new AuthController(service, new ConfigurationBuilder().Build(), new TestWebHostEnvironment());
+
+        var deactivatedResult = await controller.Login(new LoginRequest { Email = "gone@example.test", Password = "password123" });
+        var wrongPasswordResult = await controller.Login(new LoginRequest { Email = "admin@example.test", Password = "wrong-password" });
+
+        var deactivatedBody = Assert.IsType<UnauthorizedObjectResult>(deactivatedResult.Result);
+        var wrongPasswordBody = Assert.IsType<UnauthorizedObjectResult>(wrongPasswordResult.Result);
+        Assert.Equal(
+            Assert.IsType<ApiResponse<AuthResultDto>>(wrongPasswordBody.Value).Message,
+            Assert.IsType<ApiResponse<AuthResultDto>>(deactivatedBody.Value).Message);
+    }
+
+    [Theory]
+    [InlineData(nameof(AuthController.Login))]
+    [InlineData(nameof(AuthController.Register))]
+    [InlineData(nameof(AuthController.AcceptInvitation))]
+    [InlineData(nameof(AuthController.BootstrapAdmin))]
+    public void AuthEndpoints_AreRateLimited(string actionName)
+    {
+        var method = typeof(AuthController).GetMethod(actionName)!;
+        var attribute = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()
+            .SingleOrDefault();
+
+        Assert.NotNull(attribute);
+        Assert.Equal(AuthController.RateLimitPolicy, attribute.PolicyName);
+    }
 }

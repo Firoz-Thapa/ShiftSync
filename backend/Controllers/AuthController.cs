@@ -5,6 +5,7 @@ using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Hosting;
 
 namespace backend.Controllers;
@@ -13,6 +14,8 @@ namespace backend.Controllers;
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
+    public const string RateLimitPolicy = "auth";
+
     private readonly IUserService _users;
     private readonly IConfiguration _configuration;
     private readonly bool _selfRegistrationEnabled;
@@ -24,6 +27,7 @@ public sealed class AuthController : ControllerBase
         _selfRegistrationEnabled = configuration.GetValue<bool?>("SelfRegistration:Enabled") ?? environment.IsDevelopment();
     }
 
+    [EnableRateLimiting(RateLimitPolicy)]
     [HttpPost("register")]
     public async Task<ActionResult<ApiResponse<AuthResultDto>>> Register(RegisterRequest request)
     {
@@ -32,6 +36,7 @@ public sealed class AuthController : ControllerBase
         return await ExecuteAuth(() => _users.RegisterAsync(request));
     }
 
+    [EnableRateLimiting(RateLimitPolicy)]
     [HttpPost("bootstrap-admin")]
     public async Task<ActionResult<ApiResponse<AuthResultDto>>> BootstrapAdmin(BootstrapAdminRequest request)
     {
@@ -61,8 +66,10 @@ public sealed class AuthController : ControllerBase
         }
     }
 
+    [EnableRateLimiting(RateLimitPolicy)]
     [HttpPost("login")]
     public async Task<ActionResult<ApiResponse<AuthResultDto>>> Login(LoginRequest request) => await ExecuteAuth(() => _users.LoginAsync(request));
+    [EnableRateLimiting(RateLimitPolicy)]
     [HttpPost("accept-invitation")]
     public async Task<ActionResult<ApiResponse<AuthResultDto>>> AcceptInvitation(AcceptInvitationRequest request) => await ExecuteAuth(() => _users.AcceptInvitationAsync(request));
     [Authorize]
