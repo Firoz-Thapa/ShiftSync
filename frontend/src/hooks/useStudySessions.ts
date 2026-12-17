@@ -18,13 +18,10 @@ export const useStudySessions = (dateRange?: { startDate: string; endDate: strin
       
       // Filter by date range if provided
       if (dateRange) {
-        const startDate = new Date(dateRange.startDate);
-        const endDate = new Date(dateRange.endDate);
-        endDate.setHours(23, 59, 59, 999); // Include the entire end date
-        
         allSessions = allSessions.filter(session => {
-          const sessionDate = new Date(session.startDatetime);
-          return sessionDate >= startDate && sessionDate <= endDate;
+          const date = new Date(session.startDatetime);
+          const sessionDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+          return sessionDate >= dateRange.startDate && sessionDate <= dateRange.endDate;
         });
       }
       
