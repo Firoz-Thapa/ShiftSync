@@ -31,6 +31,20 @@ interface ScheduleLocationState {
   focusDate?: string;
 }
 
+const startOfWeek = (date: Date): Date => {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysSinceMonday = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - daysSinceMonday);
+  return start;
+};
+
+const formatLocalDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const Schedule = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -55,27 +69,29 @@ export const Schedule = () => {
   const [showEventDetails, setShowEventDetails] = useState(false);
 
   const getDateRange = () => {
-    const start = new Date(selectedDate);
-    const end = new Date(selectedDate);
+    let start = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+    let end = new Date(start);
 
     switch (viewMode) {
       case 'day':
         break;
       case 'week':
-        const dayOfWeek = start.getDay();
-        start.setDate(start.getDate() - dayOfWeek + 1); 
-        end.setDate(start.getDate() + 6); 
+        start = startOfWeek(start);
+        end = new Date(start);
+        end.setDate(end.getDate() + 6);
         break;
       case 'month':
-        start.setDate(1);
-        end.setMonth(end.getMonth() + 1);
-        end.setDate(0);
+        start = startOfWeek(new Date(start.getFullYear(), start.getMonth(), 1));
+        // The month grid is shown in whole Monday-to-Sunday rows. Fetch through
+        // the Sunday of the final row so events in adjacent months are visible.
+        end = startOfWeek(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0));
+        end.setDate(end.getDate() + 6);
         break;
     }
 
     return {
-      startDate: start.toISOString().split('T')[0],
-      endDate: end.toISOString().split('T')[0],
+      startDate: formatLocalDate(start),
+      endDate: formatLocalDate(end),
     };
   };
 
@@ -141,9 +157,7 @@ export const Schedule = () => {
       case 'day':
         return formatDate(selectedDate.toISOString());
       case 'week':
-        const weekStart = new Date(selectedDate);
-        const dayOfWeek = weekStart.getDay();
-        weekStart.setDate(weekStart.getDate() - dayOfWeek + 1);
+        const weekStart = startOfWeek(selectedDate);
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekEnd.getDate() + 6);
         return `${formatDate(weekStart.toISOString())} - ${formatDate(weekEnd.toISOString())}`;
@@ -422,8 +436,7 @@ const MonthView = ({
 }: CalendarViewProps) => {
   const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
   const monthEnd = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
-  const startDate = new Date(monthStart);
-  startDate.setDate(startDate.getDate() - monthStart.getDay() + 1);
+  const startDate = startOfWeek(monthStart);
 
   const calendarDays = [];
   const current = new Date(startDate);

@@ -18,13 +18,10 @@ export const useShifts = (dateRange?: { startDate: string; endDate: string }) =>
       
       // Filter by date range if provided
       if (dateRange) {
-        const startDate = new Date(dateRange.startDate);
-        const endDate = new Date(dateRange.endDate);
-        endDate.setHours(23, 59, 59, 999); // Include the entire end date
-        
         allShifts = allShifts.filter(shift => {
-          const shiftDate = new Date(shift.startDatetime);
-          return shiftDate >= startDate && shiftDate <= endDate;
+          const date = new Date(shift.startDatetime);
+          const shiftDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+          return shiftDate >= dateRange.startDate && shiftDate <= dateRange.endDate;
         });
       }
       
